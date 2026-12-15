@@ -1,0 +1,189 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T2A]{fontenc}
+\usepackage[russian]{babel}
+
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{geometry}
+\geometry{left=2.5cm,right=2.5cm,top=2cm,bottom=2cm}
+
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+
+\title{Компьютерная задача 2\\«Спектральный анализ и ряды Лорана в задачах кибербезопасности»\\Вариант 1}
+\author{Бикметов Даниель Азатович}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section{Цель работы}
+Освоить связь между дискретным преобразованием Фурье (ДПФ) и рядами Лорана. Научиться применять Z-преобразование для синтеза устойчивого цифрового фильтра, подавляющего аномальную частоту в сетевом трафике.
+
+\section{Исходные данные}
+Из предыдущей работы взяты:
+\begin{itemize}
+    \item временной ряд \(T(0),\dots,T(N-1)\), \(N=500\) (\texttt{variant\_01.csv});
+    \item коэффициенты \(a_k\), \(b_k\), \(A_k\) для \(k=0,\dots,50\):\\
+    \texttt{fourier\_coefficients\_variant\_01.csv};
+    \item частота \(k_{\text{аном}}=34\) — гармоника с наибольшей амплитудой \(A_{34}\approx 4.857\).
+\end{itemize}
+В первой работе ни одна гармоника не превысила порог \(\overline{A}+3\sigma_A\) (по пересчёту скриптом: \(\overline{A}\approx 2.435\), \(\sigma_A\approx 1.015\), порог \(\approx 5.48\)). Поэтому в качестве «аномальной» выбрана наиболее выделяющаяся гармоника \(k=34\): на ней фильтр и демонстрируется.
+
+Все вычисления выполнены скриптом \texttt{computetask2/main.py} без использования FFT.
+
+\section{Комплексные коэффициенты и ряд Лорана}
+
+\subsection{Комплексные коэффициенты \(c_k\)}
+Сигнал представляется функцией комплексной переменной \(z=e^{i\omega t}\), \(\omega=\frac{2\pi}{N}\):
+\[
+T(t)\approx\sum_{k=-K}^{K}c_k z^k,
+\qquad
+c_0=\frac{a_0}{2},\quad
+c_k=\frac{a_k-ib_k}{2}\ (k>0),\quad
+c_{-k}=\frac{a_k+ib_k}{2}=\overline{c_k}.
+\]
+Для проверки \(c_k\) посчитаны также напрямую:
+\(c_k=\frac{1}{N}\sum_{j=0}^{N-1}T(j)e^{-i2\pi kj/N}\);
+максимальное расхождение \(\approx 2.8\cdot 10^{-13}\).
+Все 51 коэффициент сохранены в файл\\
+\texttt{complex\_coefficients\_variant\_01.csv}.
+
+\begin{table}[H]
+    \centering
+    \caption{Комплексные коэффициенты \(c_k\) (фрагмент)}
+    \begin{tabular}{rrrrr}
+        \toprule
+        \(k\) & \(\operatorname{Re}c_k\) & \(\operatorname{Im}c_k\) & \(|c_k|\) & \(A_k/2\) \\
+        \midrule
+        0  & 500.2051 & 0.0000  & 500.2051 & --- \\
+        1  & -1.3954  & 0.3293  & 1.4337 & 1.4337 \\
+        2  & -0.9378  & 0.4920  & 1.0590 & 1.0590 \\
+        3  & 0.3008   & -0.1710 & 0.3460 & 0.3460 \\
+        4  & -0.6525  & 0.1372  & 0.6667 & 0.6667 \\
+        5  & 1.4420   & 0.4676  & 1.5159 & 1.5159 \\
+        34 & -1.7880  & -1.6435 & 2.4286 & 2.4286 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Связь \(|c_k|\) и \(A_k\)}
+\[
+|c_k|=\frac{\sqrt{a_k^2+b_k^2}}{2}=\frac{A_k}{2},\quad k\ge 1;
+\qquad |c_0|=\frac{a_0}{2}=A_0.
+\]
+Расчёт подтверждает: \(|c_k|/A_k=0.500000\) для всех \(k=1,\dots,50\).
+Объяснение: вещественная гармоника \(A_k\cos(k\omega t-\varphi_k)\) раскладывается на две комплексные экспоненты \(c_kz^k+c_{-k}z^{-k}\), и её амплитуда делится между \(k\) и \(-k\) поровну. Аргумент \(\arg c_k=-\varphi_k\) задаёт фазу.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{05_ck_vs_Ak.png}
+    \caption{\(|c_k|\) совпадает с \(A_k/2\)}
+\end{figure}
+
+\subsection{Комплексная модель трафика (5 гармоник)}
+\[
+\begin{aligned}
+T(z)\approx\ & 500.2051 \\
+&+(-1.3954+0.3293i)\,z+(-1.3954-0.3293i)\,z^{-1}\\
+&+(-0.9378+0.4920i)\,z^{2}+(-0.9378-0.4920i)\,z^{-2}\\
+&+(0.3008-0.1710i)\,z^{3}+(0.3008+0.1710i)\,z^{-3}\\
+&+(-0.6525+0.1372i)\,z^{4}+(-0.6525-0.1372i)\,z^{-4}\\
+&+(1.4420+0.4676i)\,z^{5}+(1.4420-0.4676i)\,z^{-5},
+\qquad z=e^{i\frac{2\pi t}{N}}.
+\end{aligned}
+\]
+Так как \(c_{-k}=\overline{c_k}\), мнимые части взаимно уничтожаются: \(\max|\operatorname{Im}T(t)|\approx 2.3\cdot10^{-15}\). Модель совпадает с тригонометрическим многочленом \(K=5\) из первой работы (расхождение \(\approx 6\cdot10^{-14}\)); \(\mathrm{RMSE}_{K=5}\approx 29.20\).
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{06_laurent_model.png}
+    \caption{Исходный ряд и ряд Лорана с 5 гармониками}
+\end{figure}
+
+\section{Режекторный фильтр}
+
+\subsection{Передаточная функция}
+Нуль ставится на единичную окружность в точку аномальной частоты, полюс — на тот же луч внутри круга:
+\[
+\theta=\frac{2\pi k_{\text{аном}}}{N}=\frac{2\pi\cdot 34}{500}\approx 0.427257,
+\qquad
+z_0=e^{i\theta},\qquad p_0=r z_0,\quad r=0.95.
+\]
+\[
+H(z)=g\,\frac{(z-z_0)(z-\overline{z_0})}{(z-p_0)(z-\overline{p_0})}
+=g\,\frac{z^2-2\cos\theta\,z+1}{z^2-2r\cos\theta\,z+r^2}
+=g\,\frac{z^2-1.820212\,z+1}{z^2-1.729201\,z+0.9025}.
+\]
+Множитель \(g=\frac{Q(1)}{P(1)}\approx 0.963905\) обеспечивает \(H(1)=1\): фильтр не меняет средний уровень трафика. Без него \(|H(1)|\approx 1.037\), и весь ряд сместился бы примерно на 19 пакетов/с.
+
+\subsection{Нули и полюса}
+Корни числителя \(z^2-2\cos\theta\,z+1=0\):
+\[
+z_{1,2}=\cos\theta\pm i\sqrt{1-\cos^2\theta}=\cos\theta\pm i\sin\theta=e^{\pm i\theta}
+\approx 0.910106\pm 0.414376\,i,\qquad |z_{1,2}|=1.
+\]
+Корни знаменателя \(z^2-2r\cos\theta\,z+r^2=0\):
+\[
+p_{1,2}=r\cos\theta\pm i\,r\sin\theta=re^{\pm i\theta}
+\approx 0.864601\pm 0.393657\,i.
+\]
+Проверка численно (\texttt{np.roots}) даёт те же значения.
+
+\textbf{Устойчивость.} \(|p_{1,2}|=r\,|e^{\pm i\theta}|=r=0.95<1\): оба полюса лежат строго внутри единичного круга, следовательно, фильтр устойчив.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{07_pole_zero.png}
+    \caption{Нули (\(\circ\)) и полюса (\(\times\)) \(H(z)\)}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{08_frequency_response.png}
+    \caption{АЧХ \(|H(e^{i\omega})|\): провал до нуля на \(k=34\)}
+\end{figure}
+Ширина провала определяется \(r\): чем ближе \(r\) к 1, тем уже «вырез». При \(r=0.95\): \(|H|\approx 0.60\) на \(k=31\) и \(k=37\), \(|H|=1\) на \(k=0\).
+
+\section{Дополнительная часть: наложение фильтра}
+\begin{enumerate}
+    \item Значения фильтра \(H(z_k)\) вычислены во всех точках \(z_k=e^{i2\pi k/N}\), \(k=0,\dots,N-1\). На \(k=34\) и \(k=N-34=466\): \(|H|\approx 0\).
+    \item Z-преобразование исходного ряда на единичной окружности (ДПФ, прямым суммированием):
+    \(X[z_k]=\sum_{n=0}^{N-1}x[n]z_k^{-n}\), затем \(Y[z_k]=H(z_k)X[z_k]\).
+    \item Обратное преобразование:
+    \[
+    y[n]=\frac{1}{N}\sum_{k=0}^{N-1}Y[z_k]\,e^{i\frac{2\pi kn}{N}},
+    \]
+    берётся \(\operatorname{Re}y[n]\). Мнимая часть \(\le 1.1\cdot10^{-10}\), так как \(H(\overline{z})=\overline{H(z)}\) (вещественные коэффициенты). Множитель \(\frac{1}{N}\) обязателен: без него сигнал масштабируется в \(N\) раз. Проверка: \(\max|x-\mathrm{IDFT}(\mathrm{DFT}(x))|\approx 9\cdot10^{-11}\).
+\end{enumerate}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.98\textwidth]{09_filtered_traffic.png}
+    \caption{Исходный и отфильтрованный трафик; внизу — удалённая компонента}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{10_filtered_spectrum.png}
+    \caption{Спектр \(A_k\) до и после фильтрации}
+\end{figure}
+
+Результат:
+\begin{itemize}
+    \item \(A_{34}\): \(4.857\to 1.1\cdot10^{-13}\) — аномальная частота исчезла;
+    \item средний уровень сохранён: \(500.2051\to 500.2051\);
+    \item \(\mathrm{RMSE}(x-y)\approx 7.77\) — сигнал изменён слабо;
+    \item соседние гармоники \(k\approx 30\dots 40\) ослаблены частично (ширина провала), далёкие (\(k=10\): \(4.244\to 4.226\)) практически не затронуты;
+    \item после фильтра наибольшая гармоника — \(k=10\) (\(A\approx 4.226\)).
+\end{itemize}
+
+\section{Вывод}
+Комплексные коэффициенты \(c_k\) связаны с амплитудами первой работы соотношением \(|c_k|=A_k/2\); ряд Лорана с 5 гармониками — это тот же тригонометрический многочлен \(K=5\), записанный через \(z=e^{i\omega t}\). Спектр первой работы — срез Z-преобразования по единичной окружности. Построен режекторный фильтр второго порядка с нулями \(e^{\pm i\theta}\) и полюсами \(0.95\,e^{\pm i\theta}\); полюса внутри единичного круга, фильтр устойчив. Применение фильтра полностью подавило гармонику \(k=34\), сохранив средний уровень и остальной спектр.
+
+\end{document}
